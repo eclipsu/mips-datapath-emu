@@ -1,137 +1,119 @@
 // Decoder tests: one 32-bit word in, one Instruction out.
+// Run with:  make decode
 //
 // Field layout (Lecture 18):
 //   R:  opcode[31:26] rs[25:21] rt[20:16] rd[15:11] shamt[10:6] funct[5:0]
 //   I:  opcode[31:26] rs[25:21] rt[20:16] imm[15:0]
 //   J:  opcode[31:26] target[25:0]
 //
-// Each test shows the word split into its fields, so a failure can be checked by hand.
+// Each section shows the word split into its fields, so a failure can be checked by hand.
 // Tip: `make probe WORD=0x...` prints everything decode() returns for one word.
 
+#include "check.hpp"
 #include "decode.hpp"
-#include "test_print.hpp"
+#include "names.hpp"
 
-#include <gtest/gtest.h>
+#include <string>
 
+using namespace t;
 using namespace mips;
 
-// ---------------------------------------------------------------------------
-// I-type
-// ---------------------------------------------------------------------------
+int main() {
+    return run("Decode", [] {
+        // Lecture 21, Example 2.9: 0x2237FFF1 is addi $s7, $s1, -15
+        //
+        //   0x2237FFF1 = 001000 10001 10111 1111111111110001
+        //                opcode  rs    rt   imm
+        //                   8    17    23   0xFFF1 = -15 (sign bit set)
+        section("1. I-type: addi $s7, $s1, -15 = 0x2237FFF1 (Lecture 21, Ex 2.9)", [] {
+            Instruction i = decode(0x2237FFF1u);
+            check("op is addi", i.op, Op::Addi, "opcode 8 is addi");
+            check("format is I", i.format, Format::I);
+            check("opcode = bits 31..26 = 8", i.opcode, 8);
+            check("rs = bits 25..21 = 17 ($s1)", i.rs, 17);
+            check("rt = bits 20..16 = 23 ($s7)", i.rt, 23);
+            check("imm 0xFFF1 sign-extends to -15", i.imm_sext, -15);
+            check("disassembles", disassemble(i), std::string("addi $s7, $s1, -15"));
+        });
 
-// Lecture 21, Example 2.9: 0x2237FFF1 is addi $s7, $s1, -15
-//
-//   0x2237FFF1 = 001000 10001 10111 1111111111110001
-//                opcode  rs    rt   imm
-//                   8    17    23   0xFFF1 = -15 (sign bit set)
-TEST(Decode, AddiFromLecture21Example) {
-    Instruction i = decode(0x2237FFF1u);
+        // Lecture 19, Q6: bne $t1, $zero, loop with a branch offset of -6.
+        //
+        //   0x1520FFFA = 000101 01001 00000 1111111111111010
+        //                opcode  rs    rt   imm
+        //                   5     9     0   0xFFFA = -6
+        section("2. I-type: bne $t1, $zero, -6 = 0x1520FFFA (Lecture 19, Q6)", [] {
+            Instruction i = decode(0x1520FFFAu);
+            check("op is bne", i.op, Op::Bne, "opcode 5 is bne");
+            check("rs is 9 ($t1)", i.rs, 9);
+            check("rt is 0 ($zero)", i.rt, 0);
+            check("imm 0xFFFA sign-extends to -6", i.imm_sext, -6);
+        });
 
-    EXPECT_EQ(i.op, Op::Addi)        << "opcode 8 is addi";
-    EXPECT_EQ(i.format, Format::I)   << "addi is I-type";
-    EXPECT_EQ(num(i.opcode), 8)      << "opcode = bits 31..26";
-    EXPECT_EQ(num(i.rs), 17)         << "rs = bits 25..21 ($s1)";
-    EXPECT_EQ(num(i.rt), 23)         << "rt = bits 20..16 ($s7)";
-    EXPECT_EQ(i.imm_sext, -15)       << "0xFFF1 sign-extended";
+        // Lecture 18: andi/ori zero-extend the immediate, addi sign-extends it.
+        // decode() fills in both versions; the CPU picks the right one per instruction.
+        //
+        //   andi $t0, $t0, 0xFFFF = 0x3108FFFF   (opcode 12)
+        //   addi $t0, $t0, -1     = 0x2108FFFF   (opcode 8)
+        //   Same low 16 bits: 0xFFFF = 1111111111111111
+        section("3. The immediate is both zero- and sign-extended", [] {
+            Instruction andi = decode(0x3108FFFFu);
+            check("0x3108FFFF is andi", andi.op, Op::Andi);
+            check("andi: 0xFFFF zero-extended is 65535", andi.imm_zext, 0x0000FFFFu);
+            check("andi: 0xFFFF sign-extended is -1", andi.imm_sext, -1);
 
-    EXPECT_EQ(disassemble(i), "addi $s7, $s1, -15");
-}
+            Instruction addi = decode(0x2108FFFFu);
+            check("0x2108FFFF is addi", addi.op, Op::Addi);
+            check("addi: 0xFFFF sign-extended is -1", addi.imm_sext, -1);
+        });
 
-// Lecture 19, Q6: bne $t1, $zero, loop with a branch offset of -6.
-//
-//   0x1520FFFA = 000101 01001 00000 1111111111111010
-//                opcode  rs    rt   imm
-//                   5     9     0   0xFFFA = -6
-TEST(Decode, BneNegativeOffset) {
-    Instruction i = decode(0x1520FFFAu);
+        // Lecture 18, slide 8: add $8, $9, $10
+        //
+        //   0x012A4020 = 000000 01001 01010 01000 00000 100000
+        //                opcode  rs    rt    rd  shamt  funct
+        //                   0     9    10     8    0    0x20 = add
+        section("4. R-type: add $t0, $t1, $t2 = 0x012A4020 (Lecture 18, slide 8)", [] {
+            Instruction i = decode(0x012A4020u);
+            check("op is add", i.op, Op::Add, "opcode 0 + funct 0x20 is add");
+            check("format is R", i.format, Format::R);
+            check("rs is 9 ($t1)", i.rs, 9);
+            check("rt is 10 ($t2)", i.rt, 10);
+            check("rd is 8 ($t0)", i.rd, 8);
+            check("funct = bits 5..0 = 0x20", i.funct, 0x20);
+            check("disassembles", disassemble(i), std::string("add $t0, $t1, $t2"));
+        });
 
-    EXPECT_EQ(i.op, Op::Bne)     << "opcode 5 is bne";
-    EXPECT_EQ(num(i.rs), 9)      << "$t1";
-    EXPECT_EQ(num(i.rt), 0)      << "$zero";
-    EXPECT_EQ(i.imm_sext, -6)    << "0xFFFA sign-extended";
-}
+        // sll $t0, $t1, 4 (shifts read rt, and the amount comes from shamt)
+        //
+        //   0x00094100 = 000000 00000 01001 01000 00100 000000
+        //                opcode  rs    rt    rd  shamt  funct
+        //                   0     0     9     8    4    0x00 = sll
+        section("5. R-type: sll $t0, $t1, 4 = 0x00094100", [] {
+            Instruction i = decode(0x00094100u);
+            check("op is sll", i.op, Op::Sll, "opcode 0 + funct 0x00 is sll");
+            check("shamt = bits 10..6 = 4", i.shamt, 4);
+            check("disassembles", disassemble(i), std::string("sll $t0, $t1, 4"));
+        });
 
-// Lecture 18: andi/ori zero-extend the immediate, addi sign-extends it.
-// decode() fills in both versions; the CPU picks the right one per instruction.
-//
-//   andi $t0, $t0, 0xFFFF = 0x3108FFFF   (opcode 12)
-//   addi $t0, $t0, -1     = 0x2108FFFF   (opcode 8)
-//   Same low 16 bits: 0xFFFF = 1111111111111111
-TEST(Decode, ImmediateIsBothZeroAndSignExtended) {
-    Instruction andi = decode(0x3108FFFFu);
-    EXPECT_EQ(andi.op, Op::Andi);
-    EXPECT_EQ(andi.imm_zext, 0x0000FFFFu)  << "zero-extended: 65535";
-    EXPECT_EQ(andi.imm_sext, -1)           << "sign-extended: -1";
+        // Lecture 19, Q5: j with target field 2 (jumps to address 2 * 4 = 8).
+        //
+        //   0x08000002 = 000010 00000000000000000000000010
+        //                opcode target
+        //                   2   2
+        section("6. J-type: j 2 = 0x08000002 (Lecture 19, Q5)", [] {
+            Instruction i = decode(0x08000002u);
+            check("op is j", i.op, Op::J, "opcode 2 is j");
+            check("format is J", i.format, Format::J);
+            check("target = bits 25..0 = 2 (before the << 2)", i.target, 2u);
+        });
 
-    Instruction addi = decode(0x2108FFFFu);
-    EXPECT_EQ(addi.op, Op::Addi);
-    EXPECT_EQ(addi.imm_sext, -1);
-}
-
-// ---------------------------------------------------------------------------
-// R-type (opcode 0, the funct field says which instruction)
-// ---------------------------------------------------------------------------
-
-// Lecture 18, slide 8: add $8, $9, $10
-//
-//   0x012A4020 = 000000 01001 01010 01000 00000 100000
-//                opcode  rs    rt    rd  shamt  funct
-//                   0     9    10     8    0    0x20 = add
-TEST(Decode, RTypeAddFields) {
-    Instruction i = decode(0x012A4020u);
-
-    EXPECT_EQ(i.op, Op::Add)       << "opcode 0 + funct 0x20 is add";
-    EXPECT_EQ(i.format, Format::R);
-    EXPECT_EQ(num(i.rs), 9)        << "$t1";
-    EXPECT_EQ(num(i.rt), 10)       << "$t2";
-    EXPECT_EQ(num(i.rd), 8)        << "$t0";
-    EXPECT_EQ(num(i.funct), 0x20)  << "funct = bits 5..0";
-
-    EXPECT_EQ(disassemble(i), "add $t0, $t1, $t2");
-}
-
-// sll $t0, $t1, 4 (shifts read rt, and the amount comes from shamt)
-//
-//   0x00094100 = 000000 00000 01001 01000 00100 000000
-//                opcode  rs    rt    rd  shamt  funct
-//                   0     0     9     8    4    0x00 = sll
-TEST(Decode, ShiftAmountIsDecoded) {
-    Instruction i = decode(0x00094100u);
-
-    EXPECT_EQ(i.op, Op::Sll)      << "opcode 0 + funct 0x00 is sll";
-    EXPECT_EQ(num(i.shamt), 4)    << "shamt = bits 10..6";
-
-    EXPECT_EQ(disassemble(i), "sll $t0, $t1, 4");
-}
-
-// ---------------------------------------------------------------------------
-// J-type
-// ---------------------------------------------------------------------------
-
-// Lecture 19, Q5: j with target field 2 (jumps to address 2 * 4 = 8).
-//
-//   0x08000002 = 000010 00000000000000000000000010
-//                opcode target
-//                   2   2
-TEST(Decode, JumpTargetField) {
-    Instruction i = decode(0x08000002u);
-
-    EXPECT_EQ(i.op, Op::J)          << "opcode 2 is j";
-    EXPECT_EQ(i.format, Format::J);
-    EXPECT_EQ(i.target, 2u)         << "target = bits 25..0, before the << 2";
-}
-
-// ---------------------------------------------------------------------------
-// Bad input
-// ---------------------------------------------------------------------------
-
-// Opcode 63 is not a MIPS instruction.
-//
-//   0xFC000000 = 111111 00000000000000000000000000
-//                opcode = 63
-TEST(Decode, UnknownOpcodeIsUnknown) {
-    Instruction i = decode(0xFC000000u);
-
-    EXPECT_EQ(i.op, Op::Unknown);
-    EXPECT_EQ(i.format, Format::Unknown)  << "an unknown op has no format either";
+        // Opcode 63 is not a MIPS instruction.
+        //
+        //   0xFC000000 = 111111 00000000000000000000000000
+        //                opcode = 63
+        section("7. Bad input: opcode 63 = 0xFC000000", [] {
+            Instruction i = decode(0xFC000000u);
+            check("op is unknown", i.op, Op::Unknown);
+            check("format is unknown too", i.format, Format::Unknown);
+        });
+    });
 }

@@ -149,21 +149,29 @@ Full source: [`src/alu.cpp`](src/alu.cpp), [`src/decode.cpp`](src/decode.cpp).
 
 ## Build and test
 
-Requires a C++17 compiler, CMake 3.16 or newer, and GoogleTest.
+Requires a C++17 compiler and CMake 3.16 or newer. No test framework: `tests/check.hpp` is a
+small harness that prints one line per check.
 
 ```bash
-make test             # build everything and run the full suite
-make decode           # run one unit's tests (also: regfile, memory, alu, control, cpu)
+make test             # run every unit, then list the ones that failed
+make decode           # run one unit's tests (also: regfile, memory, alu, multiplier, control, cpu)
 make probe WORD=0x8E080004   # print every field decode() returns
 ```
 
-Or with CMake directly:
+Output looks like this; a failure shows what was expected and what came back:
 
-```bash
-cmake -S . -B build
-cmake --build build
-ctest --test-dir build
 ```
+-- 2. I-type: bne $t1, $zero, -6 = 0x1520FFFA (Lecture 19, Q6) --
+  PASS  op is bne
+  PASS  rs is 9 ($t1)
+  FAIL  imm 0xFFFA sign-extends to -6
+        expected: -6
+        actual:   65530
+
+Decode: 30 passed, 1 failed
+```
+
+GitHub Actions (`.github/workflows/tests.yml`) runs each unit as its own job.
 
 ## Web UI
 
@@ -205,7 +213,7 @@ src/
   control.*     control-signal table (Lecture 19, slides 24-25)
   cpu.*         single-cycle CPU; step() returns a StepTrace
   encode.hpp    helpers for hand-assembling test programs
-tests/          GoogleTest unit tests, one file per unit
+tests/          unit tests, one program per unit (check.hpp is the harness)
 tools/          probe_decode: command-line decoder (make probe)
 wasm/           embind bindings that expose the core to JavaScript
 web/            Vite + TypeScript front end
