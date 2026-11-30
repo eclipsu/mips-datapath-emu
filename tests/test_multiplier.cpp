@@ -96,6 +96,20 @@ int main() {
             check("123456789 x 987654321", s.product, std::uint64_t{a} * b);
         });
 
+        // At nbits = 4, a carry out of the left half lands in bit 8, which a uint64_t has room for,
+        // so section 6 can pass even if the carry handling is wrong. At 32 bits the carry lands in
+        // bit 64, past the end of a uint64_t. The diagram's 32-bit ALU has a carry-out; it must not be lost.
+        section("7b. Refined: the carry out is kept at 32 bits too", [] {
+            auto s = refined_mul_init(0xFFFFFFFFu, 0xFFFFFFFFu);
+            for (int i = 0; i < 32; ++i) s = refined_mul_step(s);
+            check("0xFFFFFFFF x 0xFFFFFFFF", s.product, 0xFFFFFFFE00000001ull,
+                  "P_L + multiplicand needs 33 bits; that 33rd bit belongs in bit 63 after the shift");
+
+            auto t = refined_mul_init(0x80000000u, 0xFFFFFFFFu);
+            for (int i = 0; i < 32; ++i) t = refined_mul_step(t);
+            check("0x80000000 x 0xFFFFFFFF", t.product, 0x7FFFFFFF80000000ull);
+        });
+
         // Slide 15
         section("8. mult / multu split the 64-bit product into hi and lo", [] {
             auto r = mult(0x7FFFFFFFu, 0x40000000u);
@@ -122,6 +136,41 @@ int main() {
             auto big = mult(0x80000000u, 0x80000000u);
             check("most negative squared: hi", big.hi, 0x40000000u);
             check("most negative squared: lo", big.lo, 0u);
+        });
+
+        // C++'s * is the reference here: the answer must match; how you get there is up to you.
+        // Every pair of edge values is tried; only the first wrong pair is printed.
+        section("10. mult / multu match the * operator on edge values", [] {
+            const std::uint32_t vals[] = {0u, 1u, 2u, 3u, 7u, 0x7FFFFFFFu, 0x80000000u, 0x80000001u,
+                                          0xFFFFFFFEu, 0xFFFFFFFFu, 0x12345678u, 0xDEADBEEFu};
+            const int pairs = 12 * 12;
+
+            auto sweep = [&](const std::string& name, auto product_of, auto reference,
+                             const std::string& hint) {
+                for (std::uint32_t a : vals) {
+                    for (std::uint32_t b : vals) {
+                        MulResult r = product_of(a, b);
+                        const std::uint64_t got = (std::uint64_t{r.hi} << 32) | r.lo;
+                        const std::uint64_t want = reference(a, b);
+                        if (got != want) {
+                            check(name + " " + hex(a, 8) + " x " + hex(b, 8) +
+                                      " (first wrong pair; others not shown)",
+                                  got, want, hint);
+                            return;
+                        }
+                    }
+                }
+                check(name + ": all " + std::to_string(pairs) + " pairs match", true, true);
+            };
+
+            sweep("multu", multu,
+                  [](std::uint32_t a, std::uint32_t b) { return std::uint64_t{a} * b; }, "");
+            sweep("mult ", mult,
+                  [](std::uint32_t a, std::uint32_t b) {
+                      return static_cast<std::uint64_t>(
+                          std::int64_t{static_cast<std::int32_t>(a)} * static_cast<std::int32_t>(b));
+                  },
+                  "negate the whole 64-bit product, not just lo");
         });
     });
 }
