@@ -106,10 +106,65 @@ int main() {
             check("target = bits 25..0 = 2 (before the << 2)", i.target, 2u);
         });
 
+        // Lecture 14, slide 15. All four are opcode 0; funct picks the instruction.
+        //
+        //   0x01090018 = 000000 01000 01001 00000 00000 011000
+        //                opcode  rs    rt    rd   shamt funct
+        //                   0     8     9     0     0   0x18 = mult
+        section("6b. Multiply unit: mult $t0, $t1 = 0x01090018 (Lecture 14)", [] {
+            Instruction i = decode(0x01090018u);
+            check("op is mult", i.op, Op::Mult, "funct 0x18 is mult");
+            check("format is R", i.format, Format::R);
+            check("rs = 8 ($t0)", i.rs, 8);
+            check("rt = 9 ($t1)", i.rt, 9);
+            check("disassembles (no rd: the result goes to HI:LO)", disassemble(i),
+                  std::string("mult $t0, $t1"));
+        });
+
+        section("6c. Multiply unit: multu $t0, $t1 = 0x01090019", [] {
+            Instruction i = decode(0x01090019u);
+            check("op is multu", i.op, Op::Multu, "funct 0x19 is multu");
+            check("format is R", i.format, Format::R);
+            check("disassembles", disassemble(i), std::string("multu $t0, $t1"));
+        });
+
+        //   0x00005010 = 000000 00000 00000 01010 00000 010000
+        //                opcode  rs    rt    rd   shamt funct
+        //                   0     0     0    10     0   0x10 = mfhi
+        section("6d. Multiply unit: mfhi $t2 = 0x00005010, mflo $t3 = 0x00005812", [] {
+            Instruction hi = decode(0x00005010u);
+            check("mfhi: op", hi.op, Op::Mfhi, "funct 0x10 is mfhi");
+            check("mfhi: format is R", hi.format, Format::R);
+            check("mfhi: rd = 10 ($t2)", hi.rd, 10);
+            check("mfhi: disassembles (only rd)", disassemble(hi), std::string("mfhi $t2"));
+
+            Instruction lo = decode(0x00005812u);
+            check("mflo: op", lo.op, Op::Mflo, "funct 0x12 is mflo");
+            check("mflo: rd = 11 ($t3)", lo.rd, 11);
+            check("mflo: disassembles", disassemble(lo), std::string("mflo $t3"));
+        });
+
+        //   0x0109001A = 000000 01000 01001 00000 00000 011010
+        //                opcode  rs    rt    rd   shamt funct
+        //                   0     8     9     0     0   0x1A = div
+        section("6e. Divide: div $t0, $t1 = 0x0109001A, divu $t0, $t1 = 0x0109001B", [] {
+            Instruction d = decode(0x0109001Au);
+            check("div: op", d.op, Op::Div, "funct 0x1A is div");
+            check("div: format is R", d.format, Format::R);
+            check("div: rs = 8 ($t0)", d.rs, 8);
+            check("div: rt = 9 ($t1)", d.rt, 9);
+            check("div: disassembles (no rd, like mult)", disassemble(d), std::string("div $t0, $t1"));
+
+            Instruction u = decode(0x0109001Bu);
+            check("divu: op", u.op, Op::Divu, "funct 0x1B is divu");
+            check("divu: disassembles", disassemble(u), std::string("divu $t0, $t1"));
+        });
+
         // Opcode 63 is not a MIPS instruction.
         //
         //   0xFC000000 = 111111 00000000000000000000000000
         //                opcode = 63
+
         section("7. Bad input: opcode 63 = 0xFC000000", [] {
             Instruction i = decode(0xFC000000u);
             check("op is unknown", i.op, Op::Unknown);

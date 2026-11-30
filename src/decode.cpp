@@ -28,6 +28,12 @@ Op decode_funct(std::uint8_t funct) {
         case 0x26: return Op::Xor;
         case 0x27: return Op::Nor;
         case 0x2A: return Op::Slt;
+        case 0x10: return Op::Mfhi;
+        case 0x12: return Op::Mflo;
+        case 0x18: return Op::Mult;
+        case 0x19: return Op::Multu;
+        case 0x1A: return Op::Div;
+        case 0x1B: return Op::Divu;
         default:   return Op::Unknown;
     }
 }
@@ -127,7 +133,12 @@ std::string mnemonic(Op op) {
         case Op::Beq:  return "beq";
         case Op::Bne:  return "bne";
         case Op::J:    return "j";
-        case Op::Jal:  return "jal";
+        case Op::Mult:  return "mult";
+        case Op::Multu:  return "multu";
+        case Op::Mfhi:  return "mfhi";
+        case Op::Mflo:  return "mflo";
+        case Op::Div:  return "div";
+        case Op::Divu:  return "divu";
 
         case Op::Unknown:
         default:
@@ -172,6 +183,19 @@ std::string disassemble(const Instruction& inst) {
                           RegisterFile::name(inst.rt);
                     break;
 
+                case Op::Mult:
+                case Op::Multu:
+                case Op::Div:
+                case Op::Divu:
+                    dis = name + " " +
+                          RegisterFile::name(inst.rs) + ", " +
+                          RegisterFile::name(inst.rt);
+                    break;
+
+                case Op::Mfhi:                
+                case Op::Mflo:
+                    dis = name + " " + 
+                          RegisterFile::name(inst.rd);                
                 default:
                     break;
             }

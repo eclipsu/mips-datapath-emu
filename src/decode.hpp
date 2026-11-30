@@ -16,6 +16,16 @@ enum class Op : std::uint8_t {
     Addi, Slti, Andi, Ori, Lui, Lw, Sw, Beq, Bne,
     // J-type
     J, Jal,
+    // R-type, multiply unit (Lecture 14). Added at the end so the numbers above stay the same.
+    //   mult rs, rt   funct 0x18   HI:LO = rs * rt (signed)
+    //   multu rs, rt  funct 0x19   HI:LO = rs * rt (unsigned)
+    //   mfhi rd       funct 0x10   rd = HI
+    //   mflo rd       funct 0x12   rd = LO
+    Mult, Multu, Mfhi, Mflo,
+    // R-type, divide (same HI/LO unit).
+    //   div rs, rt    funct 0x1A   LO = rs / rt, HI = rs % rt (signed)
+    //   divu rs, rt   funct 0x1B   LO = rs / rt, HI = rs % rt (unsigned)
+    Div, Divu,
 };
 
 // The fields of a 32-bit instruction word, split out for display and execution.
