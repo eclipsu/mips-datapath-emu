@@ -28,6 +28,7 @@ sources=(
     "$root/src/control.cpp"
     "$root/src/cpu.cpp"
     "$root/src/decode.cpp"
+    "$root/src/divider.cpp"
     "$root/src/memory.cpp"
     "$root/src/multiplier.cpp"
     "$root/src/regfile.cpp"

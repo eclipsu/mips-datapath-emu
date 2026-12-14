@@ -12,6 +12,7 @@ add_library(mipscore
     src/regfile.cpp
     src/alu.cpp
     src/multiplier.cpp
+    src/divider.cpp
     src/decode.cpp
     src/control.cpp
     src/cpu.cpp
@@ -37,9 +38,10 @@ if(MIPS_BUILD_TESTS)
     mips_unit_test(memory     src/memory.cpp)
     mips_unit_test(alu        src/alu.cpp)
     mips_unit_test(multiplier src/multiplier.cpp)
+    mips_unit_test(divider    src/divider.cpp)
     mips_unit_test(decode     src/decode.cpp src/regfile.cpp)   # disassemble() uses RegisterFile::name
     mips_unit_test(control    src/control.cpp)
-    mips_unit_test(cpu        src/memory.cpp src/regfile.cpp src/alu.cpp
+    mips_unit_test(cpu        src/memory.cpp src/regfile.cpp src/alu.cpp src/multiplier.cpp src/divider.cpp
                               src/decode.cpp src/control.cpp src/cpu.cpp)
 endif()
 
