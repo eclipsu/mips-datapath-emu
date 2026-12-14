@@ -110,6 +110,24 @@ ControlSignals control_for(Op op) {
             control.reg_write = true;
             break;
 
+        // Multiply unit
+        case Op::Mult:
+        case Op::Multu:
+            control.hilo_write = true;
+            break;
+        case Op::Mfhi:
+            control = r_type(AluOp::Add);
+            control.from_hi = true;
+            break;
+        case Op::Mflo:
+            control = r_type(AluOp::Add);
+            control.from_lo = true;
+            break;
+        case Op::Div:
+        case Op::Divu:
+            control.hilo_write = true;
+            break;
+
         case Op::Unknown:
             break;
     }

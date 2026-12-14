@@ -18,6 +18,11 @@ struct ControlSignals {
     bool jump_reg = false;    // jr: target comes from rs
     bool link = false;        // jal: save PC+4 in $ra
     AluOp alu_op = AluOp::Add;
+
+    // Multiply unit (Lecture 14). HI and LO are not general registers, so they get their own signals.
+    bool hilo_write = false;  // mult / multu: write the 64-bit product into HI:LO
+    bool from_hi = false;     // mfhi: write-back data comes from HI
+    bool from_lo = false;     // mflo: write-back data comes from LO
 };
 
 ControlSignals control_for(Op op);

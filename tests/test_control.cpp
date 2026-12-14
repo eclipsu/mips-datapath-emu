@@ -82,6 +82,40 @@ int main() {
             check("RegDst = 0 (destination is rt)", c.reg_dst, false);
         });
 
+        // Lecture 14, slide 15: mult has no destination register; the product goes to HI:LO.
+        section("7b. mult / multu / div / divu: write HI:LO, not a general register", [] {
+            for (Op op : {Op::Mult, Op::Multu, Op::Div, Op::Divu}) {
+                ControlSignals c = control_for(op);
+                const std::string n = name_of(op) + ": ";
+                check(n + "HiLoWrite = 1", c.hilo_write, true);
+                check(n + "RegWrite = 0 (no rd)", c.reg_write, false,
+                      "mult writes HI and LO only; the register file is untouched");
+                check(n + "MemRead = 0", c.mem_read, false);
+                check(n + "MemWrite = 0", c.mem_write, false);
+                check(n + "Branch = 0", c.branch, false);
+                check(n + "Jump = 0", c.jump, false);
+                check(n + "FromHi = 0", c.from_hi, false);
+                check(n + "FromLo = 0", c.from_lo, false);
+            }
+        });
+
+        section("7c. mfhi / mflo: copy HI or LO into rd", [] {
+            ControlSignals hi = control_for(Op::Mfhi);
+            check("mfhi: RegWrite = 1", hi.reg_write, true);
+            check("mfhi: RegDst = 1 (destination is rd)", hi.reg_dst, true);
+            check("mfhi: FromHi = 1", hi.from_hi, true);
+            check("mfhi: FromLo = 0", hi.from_lo, false);
+            check("mfhi: HiLoWrite = 0 (reads HI, does not change it)", hi.hilo_write, false);
+            check("mfhi: MemToReg = 0", hi.mem_to_reg, false);
+
+            ControlSignals lo = control_for(Op::Mflo);
+            check("mflo: RegWrite = 1", lo.reg_write, true);
+            check("mflo: RegDst = 1 (destination is rd)", lo.reg_dst, true);
+            check("mflo: FromLo = 1", lo.from_lo, true);
+            check("mflo: FromHi = 0", lo.from_hi, false);
+            check("mflo: HiLoWrite = 0", lo.hilo_write, false);
+        });
+
         section("8. Unknown instruction: every signal off, nothing changes", [] {
             ControlSignals c = control_for(Op::Unknown);
             check("RegWrite = 0", c.reg_write, false);
@@ -89,6 +123,18 @@ int main() {
             check("MemWrite = 0", c.mem_write, false);
             check("Branch = 0", c.branch, false);
             check("Jump = 0", c.jump, false);
+            check("HiLoWrite = 0", c.hilo_write, false);
+        });
+
+        // The new signals must stay off for everything that is not mult/multu/mfhi/mflo.
+        section("9. Old instructions never touch HI/LO", [] {
+            for (Op op : {Op::Add, Op::Sub, Op::Slt, Op::Addi, Op::Lw, Op::Sw, Op::Beq, Op::Jal}) {
+                ControlSignals c = control_for(op);
+                const std::string n = name_of(op) + ": ";
+                check(n + "HiLoWrite = 0", c.hilo_write, false);
+                check(n + "FromHi = 0", c.from_hi, false);
+                check(n + "FromLo = 0", c.from_lo, false);
+            }
         });
     });
 }

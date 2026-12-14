@@ -36,6 +36,10 @@ struct StepTrace {
 
     bool branch_taken = false;
     std::uint32_t next_pc = 0;
+
+    bool hilo_written = false;      // mult / multu wrote HI:LO
+    std::uint32_t hi = 0;           // HI after this instruction
+    std::uint32_t lo = 0;           // LO after this instruction
 };
 
 // Single-cycle MIPS CPU: each call to step() completes one whole instruction.
@@ -51,6 +55,12 @@ public:
     std::uint32_t pc() const { return pc_; }
     void set_pc(std::uint32_t pc) { pc_ = pc; }
 
+    // HI and LO: the multiply unit's two registers, outside the 32 general registers.
+    std::uint32_t hi() const { return hi_; }
+    std::uint32_t lo() const { return lo_; }
+    void set_hi(std::uint32_t v) { hi_ = v; }
+    void set_lo(std::uint32_t v) { lo_ = v; }
+
     // Writes consecutive instruction words starting at `base`.
     void load_program(std::uint32_t base, const std::vector<std::uint32_t>& words);
 
@@ -61,6 +71,8 @@ private:
     Memory mem_;
     RegisterFile regs_;
     std::uint32_t pc_ = 0;
+    std::uint32_t hi_ = 0;
+    std::uint32_t lo_ = 0;
 };
 
 }  // namespace mips

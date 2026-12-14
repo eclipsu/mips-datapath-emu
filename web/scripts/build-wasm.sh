@@ -29,6 +29,7 @@ sources=(
     "$root/src/cpu.cpp"
     "$root/src/decode.cpp"
     "$root/src/memory.cpp"
+    "$root/src/multiplier.cpp"
     "$root/src/regfile.cpp"
     "$root/wasm/bindings.cpp"
 )

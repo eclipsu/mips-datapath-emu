@@ -46,6 +46,12 @@ inline std::string name_of(Op op) {
         case Op::Bne:  return "Op::Bne";
         case Op::J:    return "Op::J";
         case Op::Jal:  return "Op::Jal";
+        case Op::Mult:  return "Op::Mult";
+        case Op::Multu: return "Op::Multu";
+        case Op::Mfhi:  return "Op::Mfhi";
+        case Op::Mflo:  return "Op::Mflo";
+        case Op::Div:   return "Op::Div";
+        case Op::Divu:  return "Op::Divu";
     }
     return "Op(" + std::to_string(static_cast<int>(op)) + ")";
 }
