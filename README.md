@@ -183,10 +183,10 @@ npm install
 npm run dev           # builds the WASM module, then starts Vite on localhost
 ```
 
-Open `/index.html` for the decoder and `/datapath.html` for the datapath.
+Open `/index.html` for the datapath (the default page), `/muldiv.html` for the multiplier and divider, and `/decoder.html` for the decoder.
 
 `web/scripts/build-wasm.sh` compiles the core (`src/alu.cpp`, `control.cpp`, `cpu.cpp`,
-`decode.cpp`, `memory.cpp`, `regfile.cpp`) and `wasm/bindings.cpp` into
+`decode.cpp`, `divider.cpp`, `memory.cpp`, `multiplier.cpp`, `regfile.cpp`) and `wasm/bindings.cpp` into
 `web/src/wasm/mipscore.wasm`. `npm run dev` and `npm run build` rerun it, so a change in `src/`
 shows up in the page on the next run.
 
@@ -219,6 +219,7 @@ wasm/           embind bindings that expose the core to JavaScript
 web/            Vite + TypeScript front end
   src/pages/probe/      decoder page
   src/pages/datapath/   datapath page (diagram.ts draws the figure)
+  src/pages/muldiv/     multiplier / divider page (steps refined_mul_step / refined_div_step)
   src/shared/           WASM loader and page navigation
 docs/           screenshots
 ```

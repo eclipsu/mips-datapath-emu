@@ -413,6 +413,7 @@ export function createDiagram(): Diagram {
     "u-md",
     s("rect", { x: 700, y: 650, width: 300, height: 110, class: "box k-alu" }),
     text(716, 672, "Mult / Div", "u-title", "start"),
+    s("a", { href: "./muldiv.html", class: "md-link", "data-v": "md-link" }, text(1012, 672, "look inside ↗", "md-link-text", "start")),
     s("text", { x: 984, y: 672, class: "u-small", "text-anchor": "end", "data-v": "md-op" }),
   );
   ([
@@ -541,6 +542,15 @@ export function createDiagram(): Diagram {
       mdOp = `${mn}: read ${v.c.from_hi ? "HI" : "LO"}`;
     }
     field("md-op").textContent = mdOp;
+    // Open these operands on the Mult / Div page, iteration by iteration.
+    const link = svg.querySelector<SVGAElement>('[data-v="md-link"]')!;
+    if (u.md) {
+      const a = ran ? ran.rs_value : v.rsValue;
+      const b = ran ? ran.rt_value : v.rtValue;
+      link.setAttribute("href", `./muldiv.html?${new URLSearchParams({ op: mn, n: "32", a: num(a), b: num(b) })}`);
+    } else {
+      link.setAttribute("href", "./muldiv.html");
+    }
     const written = !!ran && ran.hilo_written && upTo >= 2;
     const isDiv = mn === "div" || mn === "divu";
     for (const key of ["hi", "lo"] as const) {

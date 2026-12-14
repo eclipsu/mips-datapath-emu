@@ -8,8 +8,9 @@ interface PageLink {
 
 // Add new pages here and to vite.config.ts.
 const PAGES: PageLink[] = [
-  { id: "probe", label: "Decoder", href: "./index.html" },
-  { id: "datapath", label: "Datapath", href: "./datapath.html" },
+  { id: "datapath", label: "Datapath", href: "./index.html" },
+  { id: "muldiv", label: "Mult / Div", href: "./muldiv.html" },
+  { id: "probe", label: "Decoder", href: "./decoder.html" },
 ];
 
 /** Page links for the title band. Hidden while there is only one page. */

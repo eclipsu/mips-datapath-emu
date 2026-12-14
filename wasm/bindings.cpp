@@ -5,6 +5,8 @@
 #include "control.hpp"
 #include "cpu.hpp"
 #include "decode.hpp"
+#include "divider.hpp"
+#include "multiplier.hpp"
 #include "regfile.hpp"
 
 #include <emscripten/bind.h>
@@ -158,6 +160,60 @@ struct Trace {
     std::string error;
 };
 
+// ---------- Multiply / divide hardware, one step at a time ----------
+// The 64-bit product / remainder register is split into two 32-bit halves
+// (`upper`, `lower`) because JavaScript numbers can't hold 64 bits exactly.
+
+struct MulState {
+    std::uint32_t multiplicand = 0;
+    std::uint32_t upper = 0;  // product bits 63..32
+    std::uint32_t lower = 0;  // product bits 31..0
+};
+
+MulState from_mul(const mips::RefinedMulState& s) {
+    return {s.multiplicand, static_cast<std::uint32_t>(s.product >> 32), static_cast<std::uint32_t>(s.product)};
+}
+mips::RefinedMulState to_mul(const MulState& s) {
+    return {s.multiplicand, (static_cast<std::uint64_t>(s.upper) << 32) | s.lower};
+}
+
+MulState mul_init(std::uint32_t multiplicand, std::uint32_t multiplier, int nbits) {
+    return from_mul(mips::refined_mul_init(multiplicand, multiplier, nbits));
+}
+MulState mul_step(const MulState& s, int nbits) {
+    return from_mul(mips::refined_mul_step(to_mul(s), nbits));
+}
+
+struct DivState {
+    std::uint32_t divisor = 0;
+    std::uint32_t upper = 0;  // remainder register bits 63..32
+    std::uint32_t lower = 0;  // remainder register bits 31..0
+};
+
+DivState from_div(const mips::RefinedDivState& s) {
+    return {s.divisor, static_cast<std::uint32_t>(s.remainder >> 32), static_cast<std::uint32_t>(s.remainder)};
+}
+mips::RefinedDivState to_div(const DivState& s) {
+    return {s.divisor, (static_cast<std::uint64_t>(s.upper) << 32) | s.lower};
+}
+
+DivState div_init(std::uint32_t dividend, std::uint32_t divisor, int nbits) {
+    return from_div(mips::refined_div_init(dividend, divisor, nbits));
+}
+DivState div_step(const DivState& s, int nbits) {
+    return from_div(mips::refined_div_step(to_div(s), nbits));
+}
+
+// mult / multu / div / divu as the CPU runs them: HI and LO.
+struct HiLo {
+    std::uint32_t hi = 0;
+    std::uint32_t lo = 0;
+};
+HiLo run_mult(std::uint32_t a, std::uint32_t b) { const auto r = mips::mult(a, b); return {r.hi, r.lo}; }
+HiLo run_multu(std::uint32_t a, std::uint32_t b) { const auto r = mips::multu(a, b); return {r.hi, r.lo}; }
+HiLo run_div(std::uint32_t a, std::uint32_t b) { const auto r = mips::div(a, b); return {r.hi, r.lo}; }
+HiLo run_divu(std::uint32_t a, std::uint32_t b) { const auto r = mips::divu(a, b); return {r.hi, r.lo}; }
+
 // A whole single-cycle CPU (mips::Cpu) the page can load, poke and step.
 class Machine {
 public:
@@ -296,6 +352,28 @@ EMSCRIPTEN_BINDINGS(mipscore) {
         .field("hi", &Trace::hi)
         .field("lo", &Trace::lo)
         .field("error", &Trace::error);
+
+    emscripten::value_object<MulState>("MulState")
+        .field("multiplicand", &MulState::multiplicand)
+        .field("upper", &MulState::upper)
+        .field("lower", &MulState::lower);
+    emscripten::function("mulInit", &mul_init);
+    emscripten::function("mulStep", &mul_step);
+
+    emscripten::value_object<DivState>("DivState")
+        .field("divisor", &DivState::divisor)
+        .field("upper", &DivState::upper)
+        .field("lower", &DivState::lower);
+    emscripten::function("divInit", &div_init);
+    emscripten::function("divStep", &div_step);
+
+    emscripten::value_object<HiLo>("HiLo")
+        .field("hi", &HiLo::hi)
+        .field("lo", &HiLo::lo);
+    emscripten::function("mult", &run_mult);
+    emscripten::function("multu", &run_multu);
+    emscripten::function("div", &run_div);
+    emscripten::function("divu", &run_divu);
 
     emscripten::class_<Machine>("Machine")
         .constructor<std::uint32_t>()

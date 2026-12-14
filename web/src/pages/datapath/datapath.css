@@ -537,6 +537,17 @@ body:has(> .dp) {
   font-weight: 700;
 }
 
+.md-link-text {
+  fill: var(--f-rs);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.md-link:hover .md-link-text {
+  fill: var(--ink);
+}
+
 /* Registers block rows */
 
 .r-role {

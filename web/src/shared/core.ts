@@ -5,6 +5,9 @@ import createModule, {
   type DecodedWord as RawDecodedWord,
   type Control as RawControl,
   type Trace as RawTrace,
+  type MulState as RawMulState,
+  type DivState as RawDivState,
+  type HiLo as RawHiLo,
   type MainModule,
 } from "../wasm/mipscore.mjs";
 
@@ -96,6 +99,28 @@ export interface Machine {
   dispose(): void;
 }
 
+/** mips::RefinedMulState, the 64-bit product split into upper and lower 32 bits. */
+export interface MulState {
+  multiplicand: number;
+  upper: number;
+  lower: number;
+}
+
+/** mips::RefinedDivState, the 64-bit remainder register split into upper and lower 32 bits. */
+export interface DivState {
+  divisor: number;
+  upper: number;
+  lower: number;
+}
+
+/** What mult / multu / div / divu leave in HI and LO. */
+export interface HiLo {
+  hi: number;
+  lo: number;
+}
+
+export type MulDivOp = "mult" | "multu" | "div" | "divu";
+
 export interface Core {
   decode(word: number): DecodedWord;
   /** Conventional register name, e.g. "$t0" for 8. */
@@ -103,6 +128,14 @@ export interface Core {
   /** mips::control_for() for the decoded word. */
   control(word: number): Control;
   newMachine(memBytes: number): Machine;
+  /** refined_mul_init / refined_mul_step (src/multiplier.cpp). */
+  mulInit(multiplicand: number, multiplier: number, nbits: number): MulState;
+  mulStep(s: MulState, nbits: number): MulState;
+  /** refined_div_init / refined_div_step (src/divider.cpp). */
+  divInit(dividend: number, divisor: number, nbits: number): DivState;
+  divStep(s: DivState, nbits: number): DivState;
+  /** mips::mult / multu / div / divu. */
+  hilo(op: MulDivOp, a: number, b: number): HiLo;
 }
 
 let corePromise: Promise<Core> | null = null;
@@ -127,6 +160,14 @@ function wrap(m: MainModule): Core {
     },
     registerName: (reg) => m.registerName(reg),
     control: (word) => fixControl(m.control(word >>> 0)),
+    mulInit: (a, b, n) => fixMul(m.mulInit(a >>> 0, b >>> 0, n)),
+    mulStep: (st, n) => fixMul(m.mulStep(st, n)),
+    divInit: (a, b, n) => fixDiv(m.divInit(a >>> 0, b >>> 0, n)),
+    divStep: (st, n) => fixDiv(m.divStep(st, n)),
+    hilo(op, a, b) {
+      const r: RawHiLo = m[op](a >>> 0, b >>> 0);
+      return { hi: r.hi >>> 0, lo: r.lo >>> 0 };
+    },
     newMachine(memBytes) {
       const cpu = new m.Machine(memBytes);
       return {
@@ -146,6 +187,14 @@ function wrap(m: MainModule): Core {
       };
     },
   };
+}
+
+function fixMul(st: RawMulState): MulState {
+  return { multiplicand: st.multiplicand >>> 0, upper: st.upper >>> 0, lower: st.lower >>> 0 };
+}
+
+function fixDiv(st: RawDivState): DivState {
+  return { divisor: st.divisor >>> 0, upper: st.upper >>> 0, lower: st.lower >>> 0 };
 }
 
 function fixControl(c: RawControl): Control {
