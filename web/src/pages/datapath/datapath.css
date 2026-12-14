@@ -380,6 +380,12 @@ body:has(> .dp) {
   font-weight: 400;
 }
 
+.regs.hilo {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto;
+  border-top: 1px solid var(--bar-edge);
+}
+
 .reg.read-rs .n { color: var(--f-rs); font-weight: 700; }
 .reg.read-rt .n { color: var(--f-rt); font-weight: 700; }
 
@@ -562,6 +568,23 @@ body:has(> .dp) {
 
 .reg-row.off .r-role {
   fill: #c4c4c4;
+}
+
+.hl-box {
+  fill: transparent;
+  stroke: none;
+}
+
+.hl-row.written .hl-box {
+  fill: var(--fill-output);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+
+.hl-row.read .hl-box {
+  fill: #fff;
+  stroke: var(--ink);
+  stroke-width: 1.5;
 }
 
 .r-rule {

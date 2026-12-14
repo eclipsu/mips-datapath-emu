@@ -1,0 +1,15 @@
+name: tests
+on: [push, pull_request]
+
+# One job per unit, so an unfinished unit only turns its own check red.
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        unit: [regfile, memory, alu, multiplier, decode, control, cpu]
+    name: ${{ matrix.unit }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: make ${{ matrix.unit }}

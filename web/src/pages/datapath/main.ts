@@ -48,6 +48,21 @@ const PROGRAMS: { name: string; source: string }[] = [
 0x0128582A  # slt  $t3, $t1, $t0
 0x280CFFFF  # slti $t4, $zero, -1`,
   },
+  {
+    name: "multiply and divide (HI, LO)",
+    source: `0x20080006  # addi  $t0, $zero, 6
+0x20090007  # addi  $t1, $zero, 7
+0x01090018  # mult  $t0, $t1          HI:LO = 42
+0x00005012  # mflo  $t2
+0x200CFFF9  # addi  $t4, $zero, -7
+0x200D0002  # addi  $t5, $zero, 2
+0x018D001A  # div   $t4, $t5          LO = -3, HI = -1
+0x00007012  # mflo  $t6
+0x00007810  # mfhi  $t7
+0x018D001B  # divu  $t4, $t5          same bits, unsigned
+0x00008012  # mflo  $s0
+0x00008810  # mfhi  $s1`,
+  },
 ];
 
 const MEM_BYTES = 4096;
@@ -172,7 +187,7 @@ async function main(): Promise<void> {
   }
 
   // ---- Building a view of one instruction ----
-  function viewOf(word: number, pc: number, t: Trace | null): View {
+  function viewOf(word: number, pc: number, t: Trace | null, before?: { hi: number; lo: number }): View {
     const d = core.decode(word);
     return {
       d,
@@ -182,6 +197,8 @@ async function main(): Promise<void> {
       regName: (r) => core.registerName(r),
       rsValue: machine ? machine.reg(d.rs) : 0,
       rtValue: machine ? machine.reg(d.rt) : 0,
+      hi: before ? before.hi : machine ? machine.hi() : 0,
+      lo: before ? before.lo : machine ? machine.lo() : 0,
     };
   }
 
@@ -234,8 +251,36 @@ async function main(): Promise<void> {
     regCells.push(cell);
   }
 
+  // HI and LO under the 32 registers: not general registers, so they get their own row.
+  const hiloEl = el("div", "regs hilo");
+  regsEl.after(hiloEl);
+  const hiloInputs = (["hi", "lo"] as const).map((key) => {
+    const cell = el("label", "reg");
+    const input = el("input");
+    input.type = "text";
+    input.spellcheck = false;
+    input.setAttribute("aria-label", `${key.toUpperCase()} value`);
+    input.addEventListener("change", () => {
+      const v = parseNumber(input.value);
+      if (machine && v !== null) (key === "hi" ? machine.setHi(v) : machine.setLo(v));
+      renderRegs();
+      if (!last) previewNext();
+    });
+    cell.append(el("span", "n", key.toUpperCase()), input);
+    hiloEl.append(cell);
+    return { key, cell, input };
+  });
+
   function renderRegs(): void {
     if (!machine) return;
+    for (const { key, cell, input } of hiloInputs) {
+      const v = key === "hi" ? machine.hi() : machine.lo();
+      if (document.activeElement !== input) input.value = String(v | 0);
+      input.title = hex8(v);
+      cell.classList.toggle("written", !!last && last.hilo_written);
+      const read = !!last && !!view && (key === "hi" ? view.c.from_hi : view.c.from_lo);
+      cell.classList.toggle("read-rs", read);
+    }
     const d = view?.d;
     const c = view?.c;
     for (let r = 0; r < 32; r++) {
@@ -243,8 +288,9 @@ async function main(): Promise<void> {
       if (document.activeElement !== regInputs[r]) regInputs[r]!.value = String(v | 0);
       regInputs[r]!.title = hex8(v);
       regCells[r]!.classList.toggle("written", !!last && last.reg_written && last.reg_dest === r);
-      regCells[r]!.classList.toggle("read-rs", !!d && !!c && !!last && d.format !== "J" && d.rs === r);
-      regCells[r]!.classList.toggle("read-rt", !!d && !!c && !!last && d.format !== "J" && d.rt === r && d.rt !== d.rs);
+      const reads = !!d && !!c && !!last && d.format !== "J" && !c.from_hi && !c.from_lo;
+      regCells[r]!.classList.toggle("read-rs", reads && d.rs === r);
+      regCells[r]!.classList.toggle("read-rt", reads && d.rt === r && d.rt !== d.rs);
     }
   }
 
@@ -343,10 +389,11 @@ async function main(): Promise<void> {
   function step(): boolean {
     if (!machine) return false;
     stopAnim();
+    const before = { hi: machine.hi(), lo: machine.lo() };
     const t = machine.step();
     cycle++;
     last = t;
-    view = viewOf(t.fetched, t.pc, t);
+    view = viewOf(t.fetched, t.pc, t, before);
     renderNotice(t);
     renderAll();
 

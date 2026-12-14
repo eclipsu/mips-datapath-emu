@@ -18,6 +18,9 @@ export interface View {
   /** Register values read before the step (shown in the preview). */
   rsValue: number;
   rtValue: number;
+  /** HI and LO before the step. */
+  hi: number;
+  lo: number;
 }
 
 export const PHASES = ["Fetch", "Decode", "Execute", "Memory", "Write back"] as const;
@@ -25,6 +28,7 @@ export type Phase = 0 | 1 | 2 | 3 | 4;
 
 const SHIFTS = new Set(["sll", "srl", "sra"]);
 const ZERO_EXT = new Set(["andi", "ori", "lui"]);
+const UNSIGNED_MD = new Set(["multu", "divu"]);
 
 /** Which parts of the datapath this instruction uses. */
 function usage(v: View) {
@@ -32,18 +36,24 @@ function usage(v: View) {
   const known = d.format !== "Unknown";
   const shift = SHIFTS.has(d.mnemonic);
   const lui = d.mnemonic === "lui";
-  const aluUsed = known && !c.jump;
+  // mult / multu / div / divu run on the multiply-divide unit, not the ALU.
+  const md = known && c.hilo_write;
+  // mfhi / mflo: write-back value comes from HI or LO.
+  const wbHiLo = known && (c.from_hi || c.from_lo);
+  const aluUsed = known && !c.jump && !md && !wbHiLo;
   return {
     known,
     shift,
     aluUsed,
-    readsRs: known && !(c.jump && !c.jump_reg) && !shift && !lui,
-    readsRt: known && ((d.format === "R" && !c.jump_reg) || c.branch || c.mem_write),
+    md,
+    wbHiLo,
+    readsRs: known && !(c.jump && !c.jump_reg) && !shift && !lui && !wbHiLo,
+    readsRt: known && ((d.format === "R" && !c.jump_reg) || c.branch || c.mem_write) && !wbHiLo,
     aluA: aluUsed && !lui,
     aluBReg: aluUsed && !c.alu_src && !shift,
     aluBImm: aluUsed && (c.alu_src || shift),
     mem: c.mem_read || c.mem_write,
-    wbAlu: c.reg_write && !c.mem_to_reg && !c.link,
+    wbAlu: c.reg_write && !c.mem_to_reg && !c.link && !wbHiLo,
     wbMem: c.mem_to_reg,
     nextFromCtl: c.branch || (c.jump && !c.jump_reg),
   };
@@ -53,6 +63,7 @@ type Usage = ReturnType<typeof usage>;
 // ---------- Formatting ----------
 
 const dec = (v: number) => String(v | 0);
+const udec = (v: number) => String(v >>> 0);
 const addr = (v: number) => "0x" + (v >>> 0).toString(16).toUpperCase();
 const hex8 = (v: number) => "0x" + (v >>> 0).toString(16).toUpperCase().padStart(8, "0");
 
@@ -156,6 +167,14 @@ const BUSES: Bus[] = [
   },
 
   // Execute
+  {
+    id: "md-in",
+    name: "rs, rt",
+    pts: [[630, 475], [630, 690], [700, 690]],
+    phase: 1,
+    on: (u) => u.md,
+    label: { at: [645, 668], anchor: "start" },
+  },
   { id: "mux-alu", name: "ALU input B", pts: [[722, 440], [750, 440]], phase: 2, on: (u) => u.aluUsed },
   {
     id: "alu-out",
@@ -205,9 +224,18 @@ const BUSES: Bus[] = [
     on: (u) => u.wbMem,
   },
   {
+    id: "hilo-wb",
+    name: "HI / LO",
+    pts: [[1000, 712], [1155, 712], [1155, 480], [1170, 480]],
+    phase: 4,
+    on: (u) => u.wbHiLo,
+    label: { at: [1080, 738] },
+    tag: { at: [1080, 712], value: (v) => (v.t && v.t.reg_written ? dec(v.t.reg_value) : null) },
+  },
+  {
     id: "wb",
     name: "Write back",
-    pts: [[1192, 385], [1222, 385], [1222, 615], [600, 615], [600, 475]],
+    pts: [[1192, 415], [1222, 415], [1222, 615], [600, 615], [600, 475]],
     phase: 4,
     on: (_u, v) => v.c.reg_write,
     label: { at: [900, 631] },
@@ -235,12 +263,15 @@ const SIGNALS: [keyof Control, string][] = [
   ["jump", "Jump"],
   ["jump_reg", "JumpReg"],
   ["link", "Link"],
+  ["hilo_write", "HiLoWrite"],
+  ["from_hi", "FromHi"],
+  ["from_lo", "FromLo"],
 ];
 
 // ---------- Drawing ----------
 
 export const VIEW_W = 1240;
-export const VIEW_H = 640;
+export const VIEW_H = 770;
 
 export interface Diagram {
   svg: SVGSVGElement;
@@ -377,8 +408,31 @@ export function createDiagram(): Diagram {
     s("text", { x: 1070, y: 444, class: "u-big", "text-anchor": "middle", "data-v": "dm-val" }),
   );
 
-  // Write-back select: ALU result or read data
-  mux("u-wbmux", 1170, 330, 110, [[350, "0"], [420, "1"]]);
+  // Multiply / divide unit and its two result registers, HI and LO
+  const md = unit(
+    "u-md",
+    s("rect", { x: 700, y: 650, width: 300, height: 110, class: "box k-alu" }),
+    text(716, 672, "Mult / Div", "u-title", "start"),
+    s("text", { x: 984, y: 672, class: "u-small", "text-anchor": "end", "data-v": "md-op" }),
+  );
+  ([
+    ["hi", 706, "HI"],
+    ["lo", 740, "LO"],
+  ] as const).forEach(([key, y, name]) => {
+    md.append(
+      s(
+        "g",
+        { class: "hl-row", "data-hl": key },
+        s("rect", { x: 712, y: y - 15, width: 276, height: 30, rx: 3, class: "hl-box" }),
+        text(724, y, name, "r-name", "start"),
+        s("text", { x: 764, y, class: "u-small hl-role", "text-anchor": "start" }),
+        s("text", { x: 978, y, class: "r-val", "text-anchor": "end" }),
+      ),
+    );
+  });
+
+  // Write-back select: ALU result, read data, or HI/LO
+  mux("u-wbmux", 1170, 330, 170, [[350, "0"], [420, "1"], [480, "2"]]);
 
   svg.append(units);
 
@@ -425,7 +479,8 @@ export function createDiagram(): Diagram {
     svg.querySelector("#u-mux")!.classList.toggle("idle", !u.aluUsed || upTo < 2);
     svg.querySelector("#u-dm")!.classList.toggle("idle", !u.mem || upTo < 3);
     svg.querySelector("#u-ext")!.classList.toggle("idle", !u.aluBImm || upTo < 1);
-    svg.querySelector("#u-wbmux")!.classList.toggle("idle", !(u.wbAlu || u.wbMem) || upTo < 4);
+    svg.querySelector("#u-wbmux")!.classList.toggle("idle", !(u.wbAlu || u.wbMem || u.wbHiLo) || upTo < 4);
+    svg.querySelector("#u-md")!.classList.toggle("idle", !((u.md && upTo >= 2) || (u.wbHiLo && upTo >= 1)));
     svg.querySelector("#u-ctl")!.classList.toggle("idle", !decoded);
     svg.querySelector("#u-regs")!.classList.toggle("idle", !decoded);
 
@@ -473,6 +528,33 @@ export function createDiagram(): Diagram {
       ins = u.aluA ? `${dec(a)}, ${dec(b)}` : dec(b);
     }
     field("alu-in").textContent = ins;
+
+    // Mult / Div: the operation, then HI and LO (new values once Execute has run).
+    const mn = v.d.mnemonic;
+    const num = UNSIGNED_MD.has(mn) ? udec : dec;
+    let mdOp = "";
+    if (u.md && upTo >= 1) {
+      const a = ran ? ran.rs_value : v.rsValue;
+      const b = ran ? ran.rt_value : v.rtValue;
+      mdOp = `${mn}  ${num(a)} ${mn.startsWith("mult") ? "×" : "÷"} ${num(b)}`;
+    } else if (u.wbHiLo && upTo >= 1) {
+      mdOp = `${mn}: read ${v.c.from_hi ? "HI" : "LO"}`;
+    }
+    field("md-op").textContent = mdOp;
+    const written = !!ran && ran.hilo_written && upTo >= 2;
+    const isDiv = mn === "div" || mn === "divu";
+    for (const key of ["hi", "lo"] as const) {
+      const row = svg.querySelector<SVGGElement>(`[data-hl="${key}"]`)!;
+      const read = u.wbHiLo && (key === "hi" ? v.c.from_hi : v.c.from_lo) && upTo >= 1;
+      const val = written ? ran![key] : v[key];
+      row.classList.toggle("written", written);
+      row.classList.toggle("read", read);
+      row.querySelector(".r-name")!.setAttribute("class", `r-name ${written || read ? "f-rd" : ""}`);
+      row.querySelector(".hl-role")!.textContent = u.md ? (isDiv ? (key === "hi" ? "remainder" : "quotient") : key === "hi" ? "upper 32" : "lower 32") : "";
+      row.querySelector(".r-val")!.textContent = num(val);
+      row.querySelector("title")?.remove();
+      row.append(s("title", {}, `${key.toUpperCase()} = ${hex8(val)}`));
+    }
 
     // Next PC: value and the reason.
     field("next").textContent = upTo >= 4 && ran ? addr(ran.next_pc) : "";
