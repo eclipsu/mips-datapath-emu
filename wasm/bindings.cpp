@@ -101,6 +101,9 @@ struct Control {
     bool jump = false;
     bool jump_reg = false;
     bool link = false;
+    bool hilo_write = false;
+    bool from_hi = false;
+    bool from_lo = false;
     std::string alu_op;
 };
 
@@ -116,6 +119,9 @@ Control to_control(const mips::ControlSignals& c) {
     out.jump = c.jump;
     out.jump_reg = c.jump_reg;
     out.link = c.link;
+    out.hilo_write = c.hilo_write;
+    out.from_hi = c.from_hi;
+    out.from_lo = c.from_lo;
     out.alu_op = alu_op_name(c.alu_op);
     return out;
 }
@@ -146,6 +152,9 @@ struct Trace {
     std::uint32_t reg_value = 0;
     bool branch_taken = false;
     std::uint32_t next_pc = 0;
+    bool hilo_written = false;
+    std::uint32_t hi = 0;  // HI after the step, read from the Cpu by the bindings
+    std::uint32_t lo = 0;  // LO after the step
     std::string error;
 };
 
@@ -164,6 +173,11 @@ public:
     void setReg(std::uint32_t r, std::uint32_t v) {
         if (r < mips::RegisterFile::kCount) cpu_.regs().write(static_cast<std::uint8_t>(r), v);
     }
+
+    std::uint32_t hi() const { return cpu_.hi(); }
+    std::uint32_t lo() const { return cpu_.lo(); }
+    void setHi(std::uint32_t v) { cpu_.set_hi(v); }
+    void setLo(std::uint32_t v) { cpu_.set_lo(v); }
 
     // Out-of-range or unaligned reads give 0 so the page never sees an exception.
     std::uint32_t readWord(std::uint32_t addr) const {
@@ -206,9 +220,12 @@ public:
             out.reg_value = t.reg_value;
             out.branch_taken = t.branch_taken;
             out.next_pc = t.next_pc;
+            out.hilo_written = t.hilo_written;
         } catch (const std::exception& e) {
             out.error = e.what();
         }
+        out.hi = cpu_.hi();
+        out.lo = cpu_.lo();
         return out;
     }
 
@@ -249,6 +266,9 @@ EMSCRIPTEN_BINDINGS(mipscore) {
         .field("jump", &Control::jump)
         .field("jump_reg", &Control::jump_reg)
         .field("link", &Control::link)
+        .field("hilo_write", &Control::hilo_write)
+        .field("from_hi", &Control::from_hi)
+        .field("from_lo", &Control::from_lo)
         .field("alu_op", &Control::alu_op);
     emscripten::function("control", &control_word);
 
@@ -272,6 +292,9 @@ EMSCRIPTEN_BINDINGS(mipscore) {
         .field("reg_value", &Trace::reg_value)
         .field("branch_taken", &Trace::branch_taken)
         .field("next_pc", &Trace::next_pc)
+        .field("hilo_written", &Trace::hilo_written)
+        .field("hi", &Trace::hi)
+        .field("lo", &Trace::lo)
         .field("error", &Trace::error);
 
     emscripten::class_<Machine>("Machine")
@@ -281,6 +304,10 @@ EMSCRIPTEN_BINDINGS(mipscore) {
         .function("setPc", &Machine::setPc)
         .function("reg", &Machine::reg)
         .function("setReg", &Machine::setReg)
+        .function("hi", &Machine::hi)
+        .function("lo", &Machine::lo)
+        .function("setHi", &Machine::setHi)
+        .function("setLo", &Machine::setLo)
         .function("readWord", &Machine::readWord)
         .function("writeWord", &Machine::writeWord)
         .function("step", &Machine::step);

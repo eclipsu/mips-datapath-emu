@@ -40,6 +40,12 @@ export interface Control {
   jump: boolean;
   jump_reg: boolean;
   link: boolean;
+  /** mult / multu / div / divu: write HI and LO. */
+  hilo_write: boolean;
+  /** mfhi: write-back value comes from HI. */
+  from_hi: boolean;
+  /** mflo: write-back value comes from LO. */
+  from_lo: boolean;
   alu_op: string;
 }
 
@@ -65,6 +71,11 @@ export interface Trace {
   reg_value: number;
   branch_taken: boolean;
   next_pc: number;
+  /** StepTrace.hilo_written: this instruction wrote HI and LO. */
+  hilo_written: boolean;
+  /** HI and LO after the step, read from the Cpu by the bindings. */
+  hi: number;
+  lo: number;
   error: string;
 }
 
@@ -75,6 +86,10 @@ export interface Machine {
   setPc(pc: number): void;
   reg(r: number): number;
   setReg(r: number, value: number): void;
+  hi(): number;
+  lo(): number;
+  setHi(value: number): void;
+  setLo(value: number): void;
   readWord(addr: number): number;
   writeWord(addr: number, value: number): boolean;
   step(): Trace;
@@ -120,6 +135,10 @@ function wrap(m: MainModule): Core {
         setPc: (pc) => cpu.setPc(pc >>> 0),
         reg: (r) => cpu.reg(r) >>> 0,
         setReg: (r, v) => cpu.setReg(r, v >>> 0),
+        hi: () => cpu.hi() >>> 0,
+        lo: () => cpu.lo() >>> 0,
+        setHi: (v) => cpu.setHi(v >>> 0),
+        setLo: (v) => cpu.setLo(v >>> 0),
         readWord: (a) => cpu.readWord(a >>> 0) >>> 0,
         writeWord: (a, v) => cpu.writeWord(a >>> 0, v >>> 0),
         step: () => fixTrace(cpu.step()),
@@ -150,6 +169,8 @@ function fixTrace(t: RawTrace): Trace {
     mem_data: u(t.mem_data),
     reg_value: u(t.reg_value),
     next_pc: u(t.next_pc),
+    hi: u(t.hi),
+    lo: u(t.lo),
     error: String(t.error),
   };
 }
