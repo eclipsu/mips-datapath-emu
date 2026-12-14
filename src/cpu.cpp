@@ -1,6 +1,8 @@
 #include "cpu.hpp"
 
 #include "alu.hpp"
+#include "divider.hpp"
+#include "multiplier.hpp"
 
 #include <stdexcept>
 #include <cstdint>
@@ -67,7 +69,43 @@ StepTrace Cpu::step() {
     trace.alu_b = b;
     trace.alu_result = result.value;
     trace.alu_zero = result.zero;
-    
+
+    if(trace.ctrl.hilo_write) {
+        trace.hilo_written = true;
+        switch(trace.inst.op) {
+            case (Op::Mult): {
+                auto r = mult(trace.rs_value, trace.rt_value);
+                hi_ = r.hi;
+                lo_ = r.lo;
+                break;
+            }
+            case Op::Multu: {
+                auto r = multu(trace.rs_value, trace.rt_value);
+                hi_ = r.hi;
+                lo_ = r.lo;
+                break;
+            }
+            case Op::Div: {
+                auto r = div(trace.rs_value, trace.rt_value);
+                hi_ = r.hi;
+                lo_ = r.lo;
+                break;
+            }
+            case Op::Divu: {
+                auto r = divu(trace.rs_value, trace.rt_value);
+                hi_ = r.hi;
+                lo_ = r.lo;
+                break;
+            }
+            default:
+                break;
+        }
+        
+        trace.hi = hi_;
+        trace.lo = lo_;
+    }
+
+
     // MEMORY
     
     // lw
@@ -114,6 +152,7 @@ StepTrace Cpu::step() {
     }
 
     // WRITE BACK
+    
     std::uint32_t w = trace.ctrl.reg_dst ? trace.inst.rd : trace.inst.rt;
 
     if (trace.ctrl.reg_write) {
@@ -129,6 +168,15 @@ StepTrace Cpu::step() {
         } else {
             dest = static_cast<std::uint8_t>(w);
             value = trace.alu_result;
+        }
+
+        if (trace.inst.op == Op::Mfhi) {
+            dest = static_cast<std::uint8_t>(trace.inst.rd);
+            value = hi_;
+        }
+        else if (trace.inst.op == Op::Mflo) {
+            dest = static_cast<std::uint8_t>(trace.inst.rd);
+            value = lo_;
         }
         regs_.write(dest, value);
 
